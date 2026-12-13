@@ -12,11 +12,17 @@ from .drawing import render_pdf
 from .model import SourceError, compile_file, query_reachable
 
 
+def _diagnostic_payload(model) -> dict:
+    return {
+        "valid": model.valid,
+        "digest": model.digest if model.ir else None,
+        "diagnostics": [diagnostic.as_json() for diagnostic in model.diagnostics],
+    }
+
+
 def _print_diagnostics(model, as_json: bool) -> None:
     if as_json:
-        print(json.dumps({"valid": model.valid, "digest": model.digest if model.ir else None,
-                          "diagnostics": [d.as_json() for d in model.diagnostics]},
-                         indent=2, sort_keys=True))
+        print(json.dumps(_diagnostic_payload(model), indent=2, sort_keys=True))
     else:
         for diagnostic in model.diagnostics:
             print(f"{diagnostic.severity.upper()} {diagnostic.code} "
@@ -62,8 +68,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "diff":
         baseline, candidate = compile_file(args.baseline), compile_file(args.candidate)
         if not baseline.valid or not candidate.valid:
-            _print_diagnostics(baseline, False)
-            _print_diagnostics(candidate, False)
+            if args.json:
+                print(json.dumps({
+                    "valid": False,
+                    "baseline": _diagnostic_payload(baseline),
+                    "candidate": _diagnostic_payload(candidate),
+                }, indent=2, sort_keys=True))
+            else:
+                _print_diagnostics(baseline, False)
+                _print_diagnostics(candidate, False)
             return 2
         try:
             delta = compare_ir(baseline.ir, candidate.ir)
